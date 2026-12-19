@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>ErrorHunt AI – Prototype</title>
+<meta name="claude:search" content="ErrorHunt AI is a dark-themed incident investigation dashboard prototype for DevOps teams. You browse synthetic incidents, run a simulated multi-agent investigation, give feedback that is stored in an in-page memory, and compare results with memory off and on. Similar to a PagerDuty or Datadog style incident console.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0a1128;--panel:#111b3a;--line:#223060;--tx:#e6ecff;--mut:#8fa0cc;--cy:#22d3ee;--bl:#3b82f6;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.app{display:flex;min-height:100vh}nav{width:210px;background:#080e20;border-right:1px solid var(--line);padding:16px 10px;flex-shrink:0}
+.logo{font-weight:700;font-size:17px;color:var(--cy);padding:4px 8px}.tag{color:var(--mut);font-size:11px;padding:0 8px 14px}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--mut);padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit}
+nav button:hover{background:var(--panel)}nav button.on{background:linear-gradient(90deg,#1d3a7a,#0e2a55);color:#fff}
+main{flex:1;padding:20px;min-width:0;max-width:1100px}
+.demo{background:#3b2a05;border:1px solid #7a5a10;color:var(--warn);padding:8px 12px;border-radius:8px;margin-bottom:16px;font-size:12.5px}
+h2{margin:0 0 14px;font-size:20px}h3{margin:0 0 8px;font-size:14px;color:var(--cy)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;animation:f .3s ease}
+@keyframes f{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+.big{font-size:28px;font-weight:700}.mut{color:var(--mut)}
+.bar{height:8px;border-radius:4px;background:#1a2650;margin:3px 0 9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--bl),var(--cy))}
+input,select,textarea,button.b{background:#0c1633;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px 10px;font:inherit}
+textarea{width:100%;min-height:70px}button.b{cursor:pointer;background:linear-gradient(90deg,var(--bl),#0ea5c6);border:0;font-weight:600}
+button.b.alt{background:#1a2650;border:1px solid var(--line)}button.b:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.item{padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:#0d1733}.item:hover{border-color:var(--cy)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;margin-right:6px}
+.critical{background:#4c1219;color:var(--bad)}.high{background:#4a2a0c;color:#fb923c}.medium{background:#3b3508;color:var(--warn)}.low{background:#0c3a2c;color:var(--ok)}
+.syn{background:#1b2a55;color:var(--cy)}
+.ag{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}.dot{width:9px;height:9px;border-radius:50%;background:#33406e}.dot.run{background:var(--warn)}.dot.ok{background:var(--ok)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mem{border-left:3px solid var(--cy);padding:6px 10px;margin:6px 0;background:#0d1733;border-radius:0 8px 8px 0;font-size:13px}
+.hl{border-left-color:var(--ok)}
+@media(max-width:720px){.app{flex-direction:column}nav{width:100%;display:flex;overflow-x:auto;padding:8px}nav .logo,nav .tag{display:none}nav button{white-space:nowrap;width:auto}.cols{grid-template-columns:1fr}main{padding:14px}}
+</style></head><body>
+<div class="app"><nav><div class="logo">🔎 ErrorHunt AI</div><div class="tag">Find. Understand. Remember. Resolve.</div><div id="nav"></div></nav><main id="m"></main></div>
+<script>
+// ---- DEMO DATA (all synthetic) : [title, service, severity, rootCause, fix, failedApproach, outcome, logSnippet]
+const D=[
+["Checkout API 504 timeouts at peak","payments","critical","DB connection pool exhausted (max 20) under peak load","Raised pool to 60 and added pool_timeout alerts","Restarting pods gave only 10 minutes of relief","successful","QueuePool limit of size 20 reached"],
+["Payments latency spike after deploy","payments","high","N+1 query in order summary endpoint","Added eager loading and an index on orders.user_id","Scaling replicas did not help","successful","slow query 2300ms SELECT orders WHERE user_id"],
+["Payments DB connection errors again","payments","high","Connection leak: sessions not closed in refund handler","Wrapped handler in a context manager that always closes sessions","Raising pool size again only masked the leak","successful","QueuePool limit reached open sessions growing"],
+["Auth service 500s after Redis failover","auth","critical","Stale Redis connection after failover, no reconnect","Enabled health_check_interval and retry-on-timeout","Flushing cache did nothing","successful","redis ConnectionError connection reset by peer"],
+["Session logouts for random users","auth","medium","Clock skew between nodes invalidated JWTs","Enabled NTP sync and added 30s leeway on exp","Rotating the JWT secret made it worse","successful","ExpiredSignatureError iat in future"],
+["Auth 500s on token refresh","auth","high","Redis maxmemory eviction removed refresh tokens","Raised maxmemory and set noeviction for token keys","Lowering token TTL was only a workaround","successful","redis OOM command not allowed maxmemory"],
+["Search service OOMKilled repeatedly","search","high","Unbounded in-memory result cache","Added LRU cache with a size and memory limit","Doubling pod memory only delayed the crash","successful","OOMKilled exit code 137 heap growing"],
+["Search results stale for 2 hours","search","medium","Indexer cron paused after node drain","Moved indexer to a Deployment with a liveness probe","Manual reindex fixed it only temporarily","partial","indexer last_run 2h ago"],
+["Search latency regression","search","medium","Missing index after migration dropped it","Recreate index in migration and add a test","","unresolved","seq scan on documents 4.1s"],
+["Order service crash loop after config change","orders","high","Missing env var DB_REPLICA_URL in new manifest","Restored env var, added startup config validation","Rolling back the image did not help","successful","KeyError DB_REPLICA_URL settings"],
+["Duplicate orders created","orders","critical","Client retries without idempotency key after gateway timeout","Added idempotency keys on POST /orders","Longer gateway timeout reduced but did not remove duplicates","successful","order created twice same cart retry"],
+["Notification queue backlog","notifications","medium","Poison message retried forever blocking consumer","Added a dead-letter queue after 5 retries","Adding consumers did not drain the queue","successful","JSONDecodeError attempt=312 consumer"],
+["Email delivery failures","notifications","low","SMTP provider rate limit exceeded during campaign","Added a token-bucket throttle","","partial","SMTP 454 Throttling failure"],
+["Gateway 502 after cert renewal","gateway","critical","Upstream TLS cert chain missing intermediate cert","Installed the full chain and added an expiry monitor","Restarting nginx did not help","successful","SSL handshake failed certificate verify failed"],
+["CI deploy pipeline hanging","platform","low","Registry rate limit on unauthenticated pulls","Authenticated pulls and added a pull-through cache","","successful","toomanyrequests pull rate limit"]];
+const INC=D.map((d,i)=>({id:i+1,title:d[0],service:d[1],sev:d[2],root:d[3],fix:d[4],fail:d[5],out:d[6],log:d[7],syn:true,status:d[6]=="successful"?"resolved":d[6]=="partial"?"partially resolved":"unresolved"}));
+let MEM=INC.map(i=>({id:"m"+i.id,svc:i.service,text:`${i.title}: confirmed root cause — ${i.root}. Fix: ${i.fix}.`+(i.fail?` Failed: ${i.fail}.`:""),root:i.root,fix:i.fix,fail:i.fail,syn:true,out:i.out}));
+let nid=100;
+// a NEW incident used for the demo (not yet in memory)
+const NEW={id:99,title:"Payments API timeouts during flash sale",service:"payments",sev:"critical",syn:true,status:"open",
+ log:"ERROR QueuePool limit of size 20 overflow 0 reached, connection timed out after 30s. p99 latency 28s. Pods restarted twice."};
+const $=s=>document.querySelector(s),tok=s=>new Set(s.toLowerCase().match(/[a-z]{4,}/g)||[]);
+function recall(inc){const t=tok(inc.log+" "+inc.title);return MEM.map(m=>{const mt=tok(m.text);let s=m.svc==inc.service?2:0;t.forEach(w=>mt.has(w)&&s++);return{m,s}}).filter(x=>x.s>=4).sort((a,b)=>b.s-a.s).slice(0,3).map(x=>x.m)}
+function hypo(inc){const l=inc.log.toLowerCase(),h=[];
+ if(/pool|connection|timeout/.test(l))h.push("Database or upstream connection saturation");if(/oom|memory|heap/.test(l))h.push("Memory pressure / leak");if(/redis/.test(l))h.push("Cache layer failure");if(/cert|ssl/.test(l))h.push("TLS misconfiguration");
+ if(!h.length)h.push("Unknown — need more log evidence");return h}
+const T=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const pill=s=>`<span class="pill ${s}">${s}</span>`;
+function report(inc,useMem){const mems=useMem?recall(inc):[],hy=hypo(inc);
+ const recs=mems.length?mems.map((m,i)=>({p:i+1,a:m.fix,why:`Verified fix from a similar past incident`,mem:true,avoid:m.fail})):[{p:1,a:"Inspect metrics and recent deploys; reproduce under load",why:"No history available, generic first step",mem:false}];
+ return{hy,mems,recs,rev:mems.length?"Evidence supported by verified history; still needs human approval before any change.":"No historical evidence retrieved: findings are unverified hypotheses."}}
+function view(r,title){return `<div class="card"><h3>${title}</h3><div class="mut">Hypotheses (unverified)</div>${r.hy.map(h=>`<div class="mem">${T(h)}</div>`).join("")}
+ <div class="mut" style="margin-top:8px">Retrieved memories: ${r.mems.length}</div>${r.mems.map(m=>`<div class="mem hl">${T(m.text)}${m.syn?' <span class="pill syn">synthetic</span>':''}</div>`).join("")||'<div class="mem">none</div>'}
+ <div class="mut" style="margin-top:8px">Recommendations <i>(require human approval)</i></div>${r.recs.map(x=>`<div class="mem"><b>${x.p}.</b> ${T(x.a)}<br><span class="mut">${T(x.why)}${x.avoid?` · Avoid: ${T(x.avoid)}`:""}</span></div>`).join("")}
+ <div class="mut" style="margin-top:8px">Reviewer</div><div class="mem">${T(r.rev)}</div></div>`}
+const pages={
+dash(){const c=k=>INC.filter(i=>i.sev==k).length,sv=["critical","high","medium","low"],mx=Math.max(...sv.map(c));
+ const svc={};INC.forEach(i=>svc[i.service]=(svc[i.service]||0)+1);
+ return `<h2>Dashboard</h2><div class="grid"><div class="card"><div class="mut">Incidents</div><div class="big">${INC.length}</div></div><div class="card"><div class="mut">Resolved</div><div class="big">${INC.filter(i=>i.status=="resolved").length}</div></div><div class="card"><div class="mut">Stored memories</div><div class="big">${MEM.length}</div></div><div class="card"><div class="mut">Open / unresolved</div><div class="big">${INC.filter(i=>i.status!="resolved").length}</div></div></div>
+ <div class="cols" style="margin-top:12px"><div class="card"><h3>Severity distribution</h3>${sv.map(k=>`${pill(k)}${c(k)}<div class="bar"><i style="width:${c(k)/mx*100}%"></i></div>`).join("")}</div>
+ <div class="card"><h3>Incidents by service</h3>${Object.entries(svc).map(([k,v])=>`${k} · ${v}<div class="bar"><i style="width:${v/6*100}%"></i></div>`).join("")}</div></div>`},
+inc(){return `<h2>Incident history</h2><div class="row"><input id="q" placeholder="Search…"><select id="sv"><option value="">All severities</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select><select id="st"><option value="">All statuses</option><option>resolved</option><option>partially resolved</option><option>unresolved</option></select></div><div id="list"></div><div id="det"></div>`},
+inv(){return `<h2>Investigate</h2><div class="card"><div class="mut">Incident (new, not yet in memory)</div><b>${NEW.title}</b> ${pill(NEW.sev)}<span class="pill syn">synthetic</span><textarea id="lg">${NEW.log}</textarea>
+ <div class="row" style="margin:8px 0 0"><label><input type="checkbox" id="um" checked> Use Hindsight memory</label><button class="b" id="go">Investigate</button></div></div><div id="ag"></div><div id="rep"></div><div id="fb"></div>`},
+mem(){return `<h2>Memory Explorer</h2><div class="row"><button class="b" id="refl">Reflect: find patterns</button><button class="b alt" id="clr">Clear demo memory</button></div><div id="pat"></div><div class="mut" style="margin:8px 0">${MEM.length} memories stored (in-page demo memory)</div>${MEM.map(m=>`<div class="mem">${T(m.text)} <span class="pill ${m.syn?'syn':'low'}">${m.syn?'synthetic':'engineer-verified'}</span><span class="mut">${m.out}</span></div>`).join("")}`},
+cmp(){return `<h2>Memory comparison</h2><div class="mut" style="margin-bottom:10px">Identical input, run twice. Durations are measured in your browser for the simulation only; no accuracy score is claimed.</div><div class="card"><b>${NEW.title}</b><br><span class="mut">${T(NEW.log)}</span><div class="row" style="margin-top:8px"><button class="b" id="cmp">Run both</button></div></div><div class="cols" id="cr" style="margin-top:12px"></div>`}};
+const names={dash:"Dashboard",inc:"Incidents",inv:"Investigate",mem:"Memory Explorer",cmp:"Compare"};
+function go(p){$("#nav").innerHTML=Object.keys(names).map(k=>`<button class="${k==p?'on':''}" data-p="${k}">${names[k]}</button>`).join("");
+ $("#m").innerHTML=`<div class="demo">⚠ DEMO MODE — synthetic data and a simulated investigation. No live Groq, Hindsight or Band calls are made on this page.</div>`+pages[p]();bind[p]&&bind[p]()}
+const bind={
+inc(){const draw=()=>{const q=$("#q").value.toLowerCase(),s=$("#sv").value,t=$("#st").value;
+  $("#list").innerHTML=INC.filter(i=>(!q||(i.title+i.root).toLowerCase().includes(q))&&(!s||i.sev==s)&&(!t||i.status==t)).map(i=>`<div class="item" data-i="${i.id}">${pill(i.sev)}<b>${T(i.title)}</b> <span class="pill syn">synthetic</span><div class="mut">${i.service} · ${i.status}</div></div>`).join("")||"<div class='mut'>No matches</div>";
+  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{const i=INC[e.dataset.i-1];$("#det").innerHTML=`<div class="card" style="margin-top:10px"><h3>${T(i.title)}</h3><div class="mem"><b>Verified root cause:</b> ${T(i.root)}</div><div class="mem"><b>Solution:</b> ${T(i.fix)}</div>${i.fail?`<div class="mem"><b>Failed approach:</b> ${T(i.fail)}</div>`:""}<div class="mem"><b>Log:</b> ${T(i.log)}</div></div>`})};
+ ["q","sv","st"].forEach(x=>$("#"+x).oninput=draw);draw()},
+inv(){$("#go").onclick=async()=>{const um=$("#um").checked,inc={...NEW,log:$("#lg").value},t0=performance.now();$("#go").disabled=true;$("#rep").innerHTML=$("#fb").innerHTML="";
+  const ag=["Incident Commander","Investigator",...(um?["Memory Specialist"]:[]),"Resolution Planner","Reviewer"];
+  $("#ag").innerHTML=`<div class="card" style="margin-top:12px"><h3>Agent activity (simulated)</h3>${ag.map((a,i)=>`<div class="ag"><span class="dot" id="d${i}"></span>${a}</div>`).join("")}</div>`;
+  for(let i=0;i<ag.length;i++){$("#d"+i).className="dot run";await new Promise(r=>setTimeout(r,450));$("#d"+i).className="dot ok"}
+  const r=report(inc,um);$("#rep").innerHTML=`<div style="margin-top:12px">${view(r,um?"Report (with memory)":"Report (without memory)")}<div class="mut">Simulated run time ${Math.round(performance.now()-t0)} ms</div></div>`;
+  $("#fb").innerHTML=`<div class="card" style="margin-top:12px"><h3>Engineer feedback (verified outcome → retained)</h3><div class="row"><select id="oc"><option>successful</option><option>partial</option><option>unsuccessful</option><option>unresolved</option></select></div><input id="rc" style="width:100%;margin-bottom:8px" placeholder="Actual root cause you confirmed"><input id="fx" style="width:100%;margin-bottom:8px" placeholder="Solution applied"><input id="fl" style="width:100%;margin-bottom:8px" placeholder="Failed approaches (optional)"><button class="b" id="sv">Submit &amp; retain</button><span id="ok" class="mut"></span></div>`;
+  $("#sv").onclick=()=>{const rc=$("#rc").value.trim();if(!rc){$("#ok").textContent=" Enter the confirmed root cause first.";return}
+   MEM.push({id:"m"+nid++,svc:NEW.service,text:`${NEW.title}: confirmed root cause — ${rc}. Fix: ${$("#fx").value||"none"}.`+($("#fl").value?` Failed: ${$("#fl").value}.`:""),root:rc,fix:$("#fx").value,fail:$("#fl").value,syn:false,out:$("#oc").value});
+   $("#ok").textContent=" Retained in demo memory. See Memory Explorer."};$("#go").disabled=false}},
+mem(){$("#refl").onclick=()=>{const by={};MEM.forEach(m=>{(by[m.svc]=by[m.svc]||[]).push(m)});
+  const rows=Object.entries(by).filter(([,v])=>v.length>1).sort((a,b)=>b[1].length-a[1].length);
+  const fails=MEM.filter(m=>m.fail).length;
+  $("#pat").innerHTML=`<div class="card"><h3>Patterns across ${MEM.length} memories (computed from stored data)</h3>${rows.map(([k,v])=>`<div class="mem"><b>${k}</b>: ${v.length} incidents. Recurring themes: ${T(v.slice(0,3).map(x=>x.root).join("; "))}</div>`).join("")}<div class="mem">${fails} memories record failed approaches to avoid repeating.</div></div>`};
+  $("#clr").onclick=()=>{MEM=[];go("mem")}},
+cmp(){$("#cmp").onclick=()=>{const a=performance.now(),r1=report(NEW,false),t1=Math.round(performance.now()-a),b=performance.now(),r2=report(NEW,true),t2=Math.round(performance.now()-b);
+  $("#cr").innerHTML=view(r1,`Without memory · ${t1} ms`)+view(r2,`With memory · ${t2} ms`)}}};
+document.addEventListener("click",e=>{const p=e.target.dataset&&e.target.dataset.p;if(p)go(p)});
+go("dash");
+</script></body></html>

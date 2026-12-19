@@ -1,0 +1,227 @@
+[
+  {
+    "title": "Checkout API 504 timeouts at peak",
+    "service": "payments",
+    "severity": "critical",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Checkout API 504 timeouts at peak",
+    "logs": "[SYNTHETIC] ERROR sqlalchemy.exc.TimeoutError: QueuePool limit of size 20 overflow 0 reached",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "DB connection pool exhausted (max 20) under peak load",
+      "solution_applied": "Raised pool to 60 and added pool_timeout alerts",
+      "failed_approaches": "Restarting pods only gave 10 minutes of relief"
+    }
+  },
+  {
+    "title": "Payments latency spike after deploy",
+    "service": "payments",
+    "severity": "high",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Payments latency spike after deploy",
+    "logs": "[SYNTHETIC] WARN slow query 2300ms SELECT * FROM orders WHERE user_id=?",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "N+1 query introduced in order summary endpoint",
+      "solution_applied": "Added eager loading and index on orders.user_id",
+      "failed_approaches": "Scaling replicas did not help; DB CPU stayed 90%"
+    }
+  },
+  {
+    "title": "Auth service 500s after Redis failover",
+    "service": "auth",
+    "severity": "critical",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Auth service 500s after Redis failover",
+    "logs": "[SYNTHETIC] redis.exceptions.ConnectionError: Connection reset by peer",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Stale Redis connection after failover; client lacked retry/reconnect",
+      "solution_applied": "Enabled health_check_interval and retry-on-timeout",
+      "failed_approaches": "Flushing cache did nothing"
+    }
+  },
+  {
+    "title": "Session logouts for random users",
+    "service": "auth",
+    "severity": "medium",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Session logouts for random users",
+    "logs": "[SYNTHETIC] jwt.ExpiredSignatureError: Signature has expired (iat in future)",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Clock skew between nodes invalidated JWTs",
+      "solution_applied": "Enabled NTP sync and added 30s leeway on exp validation",
+      "failed_approaches": "Rotating JWT secret made it worse"
+    }
+  },
+  {
+    "title": "Search service OOMKilled repeatedly",
+    "service": "search",
+    "severity": "high",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Search service OOMKilled repeatedly",
+    "logs": "[SYNTHETIC] OOMKilled exit code 137; heap 1.9GB",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Unbounded in-memory result cache",
+      "solution_applied": "Added LRU cache with max size and memory limit",
+      "failed_approaches": "Doubling pod memory only delayed crash"
+    }
+  },
+  {
+    "title": "Search results stale for 2 hours",
+    "service": "search",
+    "severity": "medium",
+    "status": "partially_resolved",
+    "description": "[SYNTHETIC DEMO DATA] Search results stale for 2 hours",
+    "logs": "[SYNTHETIC] indexer: last_run=2h14m ago",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "partial",
+      "actual_root_cause": "Indexer cron paused after node drain",
+      "solution_applied": "Moved indexer to a Deployment with liveness probe",
+      "failed_approaches": "Manual reindex fixed it only temporarily"
+    }
+  },
+  {
+    "title": "Order service crash loop after config change",
+    "service": "orders",
+    "severity": "high",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Order service crash loop after config change",
+    "logs": "[SYNTHETIC] KeyError: 'DB_REPLICA_URL' at settings.py:14",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Missing env var DB_REPLICA_URL in new manifest",
+      "solution_applied": "Restored env var and added startup config validation",
+      "failed_approaches": "Rolling back image did not fix it (config was the cause)"
+    }
+  },
+  {
+    "title": "Duplicate orders created",
+    "service": "orders",
+    "severity": "critical",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Duplicate orders created",
+    "logs": "[SYNTHETIC] INFO order created id=881 ; INFO order created id=882 same cart",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Client retries without idempotency key after gateway timeout",
+      "solution_applied": "Added idempotency keys on POST /orders",
+      "failed_approaches": "Increasing gateway timeout reduced but did not remove duplicates"
+    }
+  },
+  {
+    "title": "Notification queue backlog",
+    "service": "notifications",
+    "severity": "medium",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Notification queue backlog",
+    "logs": "[SYNTHETIC] ERROR consumer: JSONDecodeError msg_id=7f2 attempt=312",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Poison message retried forever blocking consumer",
+      "solution_applied": "Added DLQ after 5 retries",
+      "failed_approaches": "Adding consumers did not drain the queue"
+    }
+  },
+  {
+    "title": "Email delivery failures",
+    "service": "notifications",
+    "severity": "low",
+    "status": "partially_resolved",
+    "description": "[SYNTHETIC DEMO DATA] Email delivery failures",
+    "logs": "[SYNTHETIC] SMTPResponseException 454 Throttling failure",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "partial",
+      "actual_root_cause": "SMTP provider rate limit exceeded during campaign",
+      "solution_applied": "Added token-bucket throttle",
+      "failed_approaches": ""
+    }
+  },
+  {
+    "title": "Payments DB connection errors again",
+    "service": "payments",
+    "severity": "high",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Payments DB connection errors again",
+    "logs": "[SYNTHETIC] QueuePool limit reached; open sessions growing monotonic",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Connection leak: sessions not closed in refund handler",
+      "solution_applied": "Wrapped handler in context manager to always close sessions",
+      "failed_approaches": "Raising pool size again masked the leak briefly"
+    }
+  },
+  {
+    "title": "Gateway 502 after cert renewal",
+    "service": "gateway",
+    "severity": "critical",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Gateway 502 after cert renewal",
+    "logs": "[SYNTHETIC] SSL_do_handshake() failed (SSL: error:certificate verify failed)",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Upstream TLS cert chain missing intermediate cert",
+      "solution_applied": "Installed full chain and added expiry monitor",
+      "failed_approaches": "Restarting nginx did not help"
+    }
+  },
+  {
+    "title": "CI deploy pipeline hanging",
+    "service": "platform",
+    "severity": "low",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] CI deploy pipeline hanging",
+    "logs": "[SYNTHETIC] toomanyrequests: You have reached your pull rate limit",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Docker registry rate limit on unauthenticated pulls",
+      "solution_applied": "Authenticated pulls and added a pull-through cache",
+      "failed_approaches": ""
+    }
+  },
+  {
+    "title": "Search latency regression",
+    "service": "search",
+    "severity": "medium",
+    "status": "unresolved",
+    "description": "[SYNTHETIC DEMO DATA] Search latency regression",
+    "logs": "[SYNTHETIC] seq scan on documents 4.1s",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "unresolved",
+      "actual_root_cause": "Missing index after migration dropped it",
+      "solution_applied": "Recreated index in migration and added a test for it",
+      "failed_approaches": ""
+    }
+  },
+  {
+    "title": "Auth 500s on token refresh",
+    "service": "auth",
+    "severity": "high",
+    "status": "resolved",
+    "description": "[SYNTHETIC DEMO DATA] Auth 500s on token refresh",
+    "logs": "[SYNTHETIC] redis OOM command not allowed when used memory > 'maxmemory'",
+    "is_synthetic": true,
+    "verified": {
+      "outcome": "successful",
+      "actual_root_cause": "Redis maxmemory eviction removed refresh tokens",
+      "solution_applied": "Raised maxmemory and set noeviction for token keyspace",
+      "failed_approaches": "Lowering token TTL was a workaround, not a fix"
+    }
+  }
+]
